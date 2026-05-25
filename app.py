@@ -172,9 +172,9 @@ else:
 
 
 def db_save_lead(data: dict, result: dict) -> int:
-    """Save lead to database. Returns lead ID or None."""
     if not Session or not Lead:
         return None
+    session = None
     try:
         loc = result.get("location", {}) or {}
         session = Session()
@@ -198,61 +198,66 @@ def db_save_lead(data: dict, result: dict) -> int:
         session.add(lead)
         session.commit()
         lead_id = lead.id
-        Session.remove()
         return lead_id
     except Exception as e:
         print(f"DB save error: {e}")
-        try:
-            Session.remove()
-        except:
-            pass
         return None
+    finally:
+        if session:
+            session.close()
 
 
 def db_get_lead(lead_id: int):
     """Fetch a single lead by ID."""
     if not Session or not Lead:
         return None
+    session = None
     try:
         session = Session()
         lead = session.query(Lead).filter(Lead.id == lead_id).first()
-        Session.remove()
         return lead
     except Exception as e:
         print(f"DB get error: {e}")
         return None
+    finally:
+        if session:
+            session.close()
 
 
 def db_update_lead(lead_id: int, **kwargs):
-    """Update fields on a lead."""
     if not Session or not Lead:
         return False
+    session = None
     try:
         session = Session()
         session.query(Lead).filter(Lead.id == lead_id).update(kwargs)
         session.commit()
-        Session.remove()
         return True
     except Exception as e:
         print(f"DB update error: {e}")
         return False
+    finally:
+        if session:
+            session.close()
 
 
 def db_all_leads(status_filter=None, limit=200):
-    """Fetch all leads for CRM dashboard."""
     if not Session or not Lead:
         return []
+    session = None
     try:
         session = Session()
         q = session.query(Lead).order_by(Lead.created_at.desc())
         if status_filter:
             q = q.filter(Lead.status == status_filter)
         leads = q.limit(limit).all()
-        Session.remove()
         return leads
     except Exception as e:
         print(f"DB list error: {e}")
         return []
+    finally:
+        if session:
+            session.close()
 
 
 # ─────────────────────────────────────────────
