@@ -976,8 +976,10 @@ def qualify_lead():
 def crm_dashboard():
     # Simple password protection via query param
     crm_key = os.getenv("CRM_KEY", "")
-    if crm_key and request.args.get("key") != crm_key:
-        return "Unauthorized — add ?key=YOUR_CRM_KEY to URL", 401
+    if not crm_key:
+        return "CRM disabled: set CRM_KEY environment variable", 503
+    if request.args.get("key") != crm_key:
+        return "Unauthorized", 401
 
     status_filter = request.args.get("status")
     leads = db_all_leads(status_filter=status_filter)
@@ -1004,36 +1006,62 @@ def crm_dashboard():
 @app.route("/crm/status/<int:lead_id>/<string:new_status>")
 def crm_update_status(lead_id, new_status):
     crm_key = os.getenv("CRM_KEY", "")
-    if crm_key and request.args.get("key") != crm_key:
+    
+    if not crm_key:
+        return "CRM disabled: set CRM_KEY environment variable", 503
+
+    if request.args.get("key") != crm_key:
         return "Unauthorized", 401
 
     allowed = ["new", "contacted", "quoted", "won", "lost"]
+
     if new_status not in allowed:
         return f"Invalid status. Use: {allowed}", 400
 
     db_update_lead(lead_id, status=new_status)
+
     key_param = f"?key={crm_key}" if crm_key else ""
-    return f"""<meta http-equiv="refresh" content="0;url=/crm{key_param}">
-               <p>Updated lead {lead_id} to {new_status}. <a href="/crm{key_param}">Back to CRM</a></p>"""
+
+    return f"""
+        <meta http-equiv="refresh" content="0;url=/crm{key_param}">
+        <p>Updated lead {lead_id} to {new_status}. 
+        <a href="/crm{key_param}">Back to CRM</a></p>
+    """
 
 
 # ─── Send Review SMS manually from CRM ───
 @app.route("/crm/send-review/<int:lead_id>")
 def crm_send_review(lead_id):
     crm_key = os.getenv("CRM_KEY", "")
-    if crm_key and request.args.get("key") != crm_key:
+
+    if not crm_key:
+        return "CRM disabled: set CRM_KEY environment variable", 503
+
+    if request.args.get("key") != crm_key:
         return "Unauthorized", 401
 
     lead = db_get_lead(lead_id)
+
     if not lead:
         return "Lead not found", 404
+
     if lead.review_sent:
         return "Review already sent", 400
 
-    send_star_rating_sms(lead_id, lead.mobile, lead.name, lead.job_type or "job")
+    send_star_rating_sms(
+        lead_id,
+        lead.mobile,
+        lead.name,
+        lead.job_type or "job"
+    )
+
     key_param = f"?key={crm_key}" if crm_key else ""
-    return f"""<meta http-equiv="refresh" content="0;url=/crm{key_param}">
-               <p>Review SMS sent to {lead.mobile}. <a href="/crm{key_param}">Back to CRM</a></p>"""
+
+    return f"""
+        <meta http-equiv="refresh" content="0;url=/crm{key_param}">
+        <p>Review SMS sent to {lead.mobile}. 
+        <a href="/crm{key_param}">Back to CRM</a></p>
+    """
 
 
 # ─── Auto Estimate API endpoint ───
