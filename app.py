@@ -567,13 +567,13 @@ def schedule_star_rating(lead_id: int, mobile: str, name: str, job_type: str):
     if not GOOGLE_REVIEW_LINK or not mobile:
         return
     def _send():
-        try:
-            # re-check lead hasn't already got a review request
-            lead = db_get_lead(lead_id)
-            if lead and not lead.review_sent:
-                send_star_rating_sms(lead_id, mobile, name, job_type)
-        except Exception as e:
-            print(f"STAR RATING timer error: {e}")
+        with app.app_context():
+            try:
+                lead = db_get_lead(lead_id)
+                if lead and not lead.review_sent:
+                    send_star_rating_sms(lead_id, mobile, name, job_type)
+            except Exception as e:
+                print(f"STAR RATING timer error: {e}")
     delay_seconds = STAR_RATING_DELAY_HOURS * 3600
     t = threading.Timer(delay_seconds, _send)
     t.daemon = True
@@ -689,29 +689,30 @@ def schedule_followup_reminder(lead_id, name, mobile, result):
     if not FOLLOWUP_REMINDER_ENABLED:
         return
     def _reminder_job():
-        try:
-            priority = (result.get("priority") or "").upper()
-            job_type = result.get("job_type") or "Lead"
-            loc      = result.get("location", {}) or {}
-            suburb   = (loc.get("suburb") or "").strip()
-            addr     = (loc.get("address") or "").strip()
-            where    = addr or suburb or "No location"
-            reminder_body = (
-                f"Reminder: unanswered lead — {job_type} | {where} | "
-                f"{name or '-'} | {mobile or '-'} | {priority or 'NO PRIORITY'}"
-            )
-            if ENABLE_SMS and ONCALL_MOBILE:
-                send_sms(ONCALL_MOBILE, reminder_body)
-            send_slack_card(
-                {"priority": "Reminder", "lead_quality": result.get("lead_quality", "Hot"),
-                 "job_type": f"Follow-up: {job_type}", "location": result.get("location", {}),
-                 "time_target": f"{FOLLOWUP_REMINDER_MINUTES} min follow-up"},
-                name, mobile, "", "Lead Follow-up Reminder", reminder_body
-            )
-            if lead_id:
-                db_update_lead(lead_id, followup_sent=True)
-        except Exception as e:
-            print(f"FOLLOW-UP reminder error: {e}")
+        with app.app_context():
+            try:
+                priority = (result.get("priority") or "").upper()
+                job_type = result.get("job_type") or "Lead"
+                loc      = result.get("location", {}) or {}
+                suburb   = (loc.get("suburb") or "").strip()
+                addr     = (loc.get("address") or "").strip()
+                where    = addr or suburb or "No location"
+                reminder_body = (
+                    f"Reminder: unanswered lead — {job_type} | {where} | "
+                    f"{name or '-'} | {mobile or '-'} | {priority or 'NO PRIORITY'}"
+                )
+                if ENABLE_SMS and ONCALL_MOBILE:
+                    send_sms(ONCALL_MOBILE, reminder_body)
+                send_slack_card(
+                    {"priority": "Reminder", "lead_quality": result.get("lead_quality", "Hot"),
+                     "job_type": f"Follow-up: {job_type}", "location": result.get("location", {}),
+                     "time_target": f"{FOLLOWUP_REMINDER_MINUTES} min follow-up"},
+                    name, mobile, "", "Lead Follow-up Reminder", reminder_body
+                )
+                if lead_id:
+                    db_update_lead(lead_id, followup_sent=True)
+            except Exception as e:
+                print(f"FOLLOW-UP reminder error: {e}")
     t = threading.Timer(FOLLOWUP_REMINDER_MINUTES * 60, _reminder_job)
     t.daemon = True
     t.start()
